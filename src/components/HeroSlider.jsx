@@ -7,7 +7,7 @@ const slides = [
     title: "Technology Meets",
     highlight: "Great Deals.",
     text: "Discover the latest smartphones, smart gadgets and premium accessories at amazing prices.",
-    image: "/images/hero-phones.jpg",
+    image: "/images/Foldable iPhone Open and Closed.png",
     price: null,
     cta: { label: "Explore Products →", href: "#products" },
     theme: "theme-blue",
