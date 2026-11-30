@@ -28,6 +28,12 @@ const T = {
 };
 
 const PHONE_SCALE = 0.95;
+
+/* Android GPUs (Mali/Adreno) render bloom + additive particles much hotter than iOS,
+   so mobile gets a lighter effects budget. */
+const UA = typeof navigator !== "undefined" ? navigator.userAgent : "";
+const IS_ANDROID = /Android/i.test(UA);
+const IS_MOBILE = IS_ANDROID || /iPhone|iPad|iPod/i.test(UA) || (typeof window !== "undefined" && window.innerWidth < 768);
 const TEXT_WORD = "KADAMBA";
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -376,12 +382,13 @@ const particleVertex = /* glsl */ `
 `;
 
 const particleFragment = /* glsl */ `
+  uniform float uGain;
   varying vec3 vColor;
   varying float vAlpha;
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float k = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(vColor * (0.6 + k * 1.2), k * k * vAlpha * 1.5);
+    gl_FragColor = vec4(vColor * (0.6 + k * 1.2) * uGain, k * k * vAlpha * 1.5 * uGain);
   }
 `;
 
@@ -400,6 +407,7 @@ function ParticleField({ state, count }) {
       uTextScale: { value: 1 },
       uTextY: { value: 0.65 },
       uPhoneScale: { value: PHONE_SCALE },
+      uGain: { value: IS_ANDROID ? 0.5 : IS_MOBILE ? 0.7 : 1 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
     }),
     []
@@ -427,7 +435,7 @@ function ParticleField({ state, count }) {
     const b = clamp01((t - T.shatter) / 1.1);
     u.uBurst.value = t < T.shatter ? 0 : 1 - Math.pow(1 - b, 3);
     u.uText.value = ramp(t, T.textStart, T.textEnd);
-    const dim = mix(1, 0.1, ramp(t, T.popStart, T.popEnd));
+    const dim = mix(1, 0.03, ramp(t, T.popStart, T.popEnd));
     u.uOpacity.value = mix(dim, 1, ramp(t, T.shatter - 0.05, T.shatter + 0.1));
     const aspect = rs.size.width / rs.size.height;
     u.uTextScale.value = Math.min(1, 0.846 * aspect);
@@ -584,13 +592,13 @@ function Phone({ state }) {
     r.rotation.x = 0.06 * Math.sin(t * 0.5);
 
     const on = clamp01(1 - ramp(t, 5.8, 6.6) + ramp(t, 8.1, 9.0));
-    const lvl = on * 1.5 * pop;
+    const lvl = on * 0.85 * pop;
     scrTop.current.material.color.setScalar(lvl);
     scrBot.current.material.color.setScalar(lvl);
   });
 
   const bodyMat = (
-    <meshPhysicalMaterial color="#7d8ab0" metalness={0.9} roughness={0.28} clearcoat={0.6} envMapIntensity={1.4} />
+    <meshPhysicalMaterial color="#7d8ab0" metalness={0.85} roughness={0.4} clearcoat={0.3} envMapIntensity={0.8} />
   );
 
   return (
@@ -687,24 +695,24 @@ function BackdropGlow({ state }) {
 /*  Scene                                                              */
 /* ------------------------------------------------------------------ */
 function Scene({ state, onPhase, flashRef, progressRef }) {
-  const count = useMemo(() => (window.innerWidth < 768 ? 4500 : 8000), []);
+  const count = useMemo(() => (IS_ANDROID ? 3000 : IS_MOBILE ? 4500 : 8000), []);
 
   return (
     <>
       <color attach="background" args={["#03050c"]} />
       <Controller state={state} onPhase={onPhase} flashRef={flashRef} progressRef={progressRef} />
 
-      <ambientLight intensity={0.4} />
-      <pointLight position={[-4, 2, 3]} intensity={25} color="#8c54ff" />
-      <pointLight position={[4, 2, 3]} intensity={30} color="#367fff" />
-      <spotLight position={[0, 5, 5]} intensity={60} color="#80baff" angle={0.6} penumbra={1} />
+      <ambientLight intensity={0.25} />
+      <pointLight position={[-4, 2, 3]} intensity={8} color="#8c54ff" />
+      <pointLight position={[4, 2, 3]} intensity={10} color="#367fff" />
+      <spotLight position={[0, 5, 5]} intensity={20} color="#80baff" angle={0.6} penumbra={1} />
 
       {/* offline-safe studio lighting (no HDR download) */}
       <Environment resolution={256}>
-        <Lightformer form="rect" intensity={4} color="#9fc4ff" position={[0, 6, 4]} scale={[10, 3, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={3} color="#9b6bff" position={[-6, 0, 3]} scale={[3, 8, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="rect" intensity={3} color="#3f86ff" position={[6, 0, 3]} scale={[3, 8, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
-        <Lightformer form="ring" intensity={2} color="#ffffff" position={[0, -3, 6]} scale={4} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+        <Lightformer form="rect" intensity={1.5} color="#9fc4ff" position={[0, 6, 4]} scale={[10, 3, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+        <Lightformer form="rect" intensity={1.2} color="#9b6bff" position={[-6, 0, 3]} scale={[3, 8, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+        <Lightformer form="rect" intensity={1.2} color="#3f86ff" position={[6, 0, 3]} scale={[3, 8, 1]} onUpdate={(s) => s.lookAt(0, 0, 0)} />
+        <Lightformer form="ring" intensity={1} color="#ffffff" position={[0, -3, 6]} scale={4} onUpdate={(s) => s.lookAt(0, 0, 0)} />
       </Environment>
 
       <BackdropGlow state={state} />
@@ -716,8 +724,12 @@ function Scene({ state, onPhase, flashRef, progressRef }) {
       <ParticleField state={state} count={count} />
       <Shockwave state={state} />
 
-      <EffectComposer multisampling={4}>
-        <Bloom intensity={1.15} luminanceThreshold={0.35} luminanceSmoothing={0.4} mipmapBlur />
+      <EffectComposer multisampling={IS_MOBILE ? 0 : 4}>
+        {!IS_ANDROID ? (
+          <Bloom intensity={IS_MOBILE ? 0.35 : 0.6} luminanceThreshold={0.85} luminanceSmoothing={0.3} mipmapBlur />
+        ) : (
+          <></>
+        )}
         <Vignette eskil={false} offset={0.2} darkness={0.9} />
       </EffectComposer>
     </>
@@ -745,7 +757,7 @@ function Experience({ onReplay }) {
 
   return (
     <main className="experience">
-      <Canvas dpr={[1, 2]} camera={{ position: [0, 0, 11], fov: 42 }}>
+      <Canvas dpr={IS_MOBILE ? [1, 1.5] : [1, 2]} camera={{ position: [0, 0, 11], fov: 42 }}>
         <Suspense fallback={null}>
           <Scene state={state} onPhase={setPhase} flashRef={flashRef} progressRef={progressRef} />
         </Suspense>
